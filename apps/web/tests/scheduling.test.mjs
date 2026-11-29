@@ -15,6 +15,7 @@ function load(relative,imports={},env={}) {
  }});return exports;
 }
 const format=load('../lib/scheduling/format.ts');
+const view=load('../lib/scheduling/view.ts');
 const id='00000000-0000-0000-0000-000000000001';
 const redirect=path=>{throw Object.assign(new Error('redirect'),{path});};
 const notFound=()=>{throw Object.assign(new Error('notFound'),{status:404});};
@@ -77,6 +78,7 @@ function schedulePage(client,locale='ar',env={KVA_SCHEDULING_PHASE1_ENABLED:'tru
   'next/link':{default:props=>jsxRuntime.jsx('a',props)},
   '@/lib/supabase/server':{createClient:async()=>client},
   '@/lib/scheduling/mode':mode,'@/lib/scheduling/format':format,
+  '@/lib/scheduling/view':view,'./ScheduleView':{default:()=>null},
   './actions':{}
  },env).default;
 }
@@ -84,6 +86,27 @@ test('schedule page preserves application and authentication gates before checki
  await assert.rejects(schedulePage(null,'ar',{})({searchParams:Promise.resolve({})}),e=>e.status===404);
  const client={auth:{getUser:async()=>({data:{user:null}})},rpc:()=>{throw new Error('Must not query before login');}};
  await assert.rejects(schedulePage(client)({searchParams:Promise.resolve({})}),e=>e.path==='/pilots/login');
+});
+test('weekly view uses airport calendar dates across midnight, DST and year boundaries',()=>{
+ assert.equal(view.scheduleDate('2026-11-30T22:30:00Z','Africa/Cairo'),'2026-12-01');
+ assert.equal(view.scheduleDate('2026-07-15T21:30:00Z','Africa/Cairo'),'2026-07-16');
+ assert.equal(view.scheduleWeek('2027-01-03'),'2026-12-28');
+ assert.equal(view.addScheduleDays('2026-12-28',7),'2027-01-04');
+});
+test('schedule filters combine date, destination, aircraft and own booking without mutating the source',()=>{
+ const flights=[
+  {id:'b',flight_number:'KVA180',departure_at:'2026-11-30T22:30:00Z',arrival:'HECA',registration:'SU-KAAT',booked:true},
+  {id:'a',flight_number:'KVA179',departure_at:'2026-11-30T10:00:00Z',arrival:'LTFM',registration:'SU-KAAH',booked:false},
+  {id:'c',flight_number:'KVA181',departure_at:'2026-12-07T10:00:00Z',arrival:'LTFM',registration:'SU-KAAH',booked:true}
+ ];
+ const snapshot=JSON.stringify(flights);
+ const bookings=[{id:'own',scheduled_flight_id:'b',status:'booked'}];
+ const filters={week:'2026-11-30',date:'',destination:'',aircraft:'',status:'',timeZone:'Africa/Cairo'};
+ assert.deepEqual(Array.from(view.filterSchedule(flights,bookings,filters),f=>f.id),['a','b']);
+ assert.deepEqual(Array.from(view.filterSchedule(flights,bookings,{...filters,date:'2026-12-01',destination:'HECA',aircraft:'SU-KAAT',status:'mine'}),f=>f.id),['b']);
+ assert.equal(view.filterSchedule(flights,bookings,{...filters,status:'booked'}).length,0);
+ assert.equal(view.filterSchedule(flights,bookings,{...filters,status:'available'}).length,1);
+ assert.equal(JSON.stringify(flights),snapshot);
 });
 test('disabled or unavailable database mode renders localized preparation page without loading flights or booking controls',async()=>{
  for(const locale of ['ar','en']) {
