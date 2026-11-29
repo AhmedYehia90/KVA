@@ -20,7 +20,14 @@ export default async function ScheduledFlightsPage({searchParams}: {searchParams
   const client = await createClient();
   const {data: {user}} = await client.auth.getUser();
   if (!user) redirect("/pilots/login");
-  if (!await scheduledBookingEnabled(client)) notFound();
+  if (!await scheduledBookingEnabled(client)) {
+    return <main className="section" dir={ar ? "rtl" : "ltr"}><div className="container">
+      <div className="eyebrow">{ar ? "عمليات الطيران" : "Flight operations"}</div>
+      <h1>{ar ? "الرحلات المجدولة" : "Scheduled flights"}</h1>
+      <p role="status">{ar ? "الجدول قيد الإعداد. ستظهر الرحلات هنا عند تفعيل الجدولة، والحجز غير متاح حاليًا." : "The schedule is being prepared. Flights will appear here when scheduling opens. Booking is currently unavailable."}</p>
+      <p><Link href="/pilot/bookings">{ar ? "حجوزاتي" : "My bookings"}</Link></p>
+    </div></main>;
+  }
   const [schedule, bookings] = await Promise.all([
     client.rpc("list_scheduled_flights"),
     client.from("flight_bookings").select("id, scheduled_flight_id, status").eq("pilot_id", user.id).in("status", activeStatuses)

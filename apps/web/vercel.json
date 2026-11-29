@@ -1,0 +1,11 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "env": {
+    "KVA_SCHEDULING_PHASE1_ENABLED": "true"
+  },
+  "build": {
+    "env": {
+      "KVA_SCHEDULING_PHASE1_ENABLED": "true"
+    }
+  }
+}
